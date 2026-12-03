@@ -10,7 +10,6 @@ README; that policy is settled.
 
 | Work | Remaining decision |
 | --- | --- |
-| Refresh Actions runtime support | Address the Node-runtime warning recorded in PR #8 release runs; check supported action versions and rerun checkout smoke tests. |
 | Remove unused template settings | Review `.editorconfig`, `omnisharp.json`, `.dockerignore` and redundant ignores; retain useful editor rules. |
 | Replace the license holder placeholder | Confirm the copyright holder before changing `license.txt`. |
 

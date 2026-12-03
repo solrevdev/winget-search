@@ -54,7 +54,7 @@ class BuildWorkflowTests(unittest.TestCase):
         cache = next(step for step in self.steps if step.get("id") == "cache-winget")
         extract = next(step for step in self.steps if "extract_packages.py" in step.get("run", ""))
         self.assertNotIn("if", upstream, "Misses, prefix restores and exact hits must all refresh")
-        self.assertEqual(upstream["uses"], "actions/checkout@v4")
+        self.assertEqual(upstream["uses"], "actions/checkout@v7")
         self.assertNotIn("ref", upstream["with"], "Checkout must resolve the current upstream default")
         self.assertFalse(upstream["with"]["persist-credentials"])
         self.assertEqual(upstream["with"]["path"], cache["with"]["path"])

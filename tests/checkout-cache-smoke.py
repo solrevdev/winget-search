@@ -105,7 +105,10 @@ def main(action):
             default_branch = "release/current"
             refresh(commit("renamed default"), "prefix restore follows changed default branch")
             assert (checkout / ".git/cache-reuse-proof").read_text() == "keep Git directory"
-            assert len(requests) == 3, requests
+            # checkout v7 also asks for the repo's hash algorithm on a fresh clone and
+            # falls back to SHA-1 on 404; only default-branch lookups prove the refresh.
+            lookups = [path for path in requests if path == "/api/v3/repos/test/upstream"]
+            assert len(lookups) == 3, requests
             print("PASS: both restored Git directories reused; credentials removed", flush=True)
         finally:
             server.shutdown()
