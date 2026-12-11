@@ -62,13 +62,13 @@ def parse_timestamp(value):
     return result.astimezone(timezone.utc)
 
 
-def read_catalog(path):
+def read_catalog(path, *, allow_empty=False):
     catalog = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(catalog, dict) or not isinstance(catalog.get("metadata"), dict):
         raise ValueError("catalog must contain metadata and packages")
     packages = catalog.get("packages")
     total = catalog["metadata"].get("total")
-    if not isinstance(packages, list) or not packages:
+    if not isinstance(packages, list) or (not packages and not allow_empty):
         raise ValueError("catalog packages must be a nonempty array")
     if type(total) is not int or total != len(packages):
         raise ValueError("metadata.total must match the packages array length")
@@ -102,7 +102,7 @@ def replace_attribute(document, tag, key, match_value, attribute, value):
     return document[:tags[0].start()] + replacement + document[tags[0].end():]
 
 
-def build_index(document, public_base_url, total, extracted_at):
+def build_index(document, public_base_url, total, extracted_at, *, local_repository=None):
     document = replace_attribute(document, "link", "rel", "canonical", "href", public_base_url)
     for key, name, value in (
         ("property", "og:url", public_base_url),
@@ -120,14 +120,17 @@ def build_index(document, public_base_url, total, extracted_at):
         raise ValueError("expected Dataset structured data")
     for key in ("numberOfItems", "temporalCoverage", "datePublished", "sameAs"):
         dataset.pop(key, None)
+    repository = local_repository or "microsoft/winget-pkgs"
     dataset.update({
-        "description": f"Metadata for {total:,} Windows Package Manager packages extracted from microsoft/winget-pkgs.",
+        "description": f"Metadata for {total:,} Windows Package Manager packages extracted from {repository}.",
         "url": public_base_url,
         "dateModified": extracted_at.isoformat().replace("+00:00", "Z"),
         "variableMeasured": ["id", "name", "version", "publisher"],
         "distribution": {"@type": "DataDownload", "encodingFormat": "application/json",
                          "contentUrl": public_base_url + "packages.json"},
     })
+    if local_repository:
+        dataset["isBasedOn"] = "https://github.com/" + local_repository
     encoded = json.dumps(dataset, ensure_ascii=False, indent=2).replace("<", "\\u003c")
     document = re.sub(pattern, lambda m: m.group(1) + "\n" + encoded + "\n  " + m.group(3), document, flags=re.DOTALL)
     summary = (dataset["description"] + " "
@@ -165,7 +168,7 @@ def build_sitemap(template, public_base_url, home_modified, agent_modified):
     return ET.tostring(root, encoding="unicode", xml_declaration=True) + "\n"
 
 
-def build_site(source_dir, output_dir, packages_path=None, public_base_url=None):
+def build_site(source_dir, output_dir, packages_path=None, public_base_url=None, *, local_repository=None):
     source_dir = Path(source_dir).resolve()
     output_dir = Path(output_dir).resolve()
     packages_path = Path(packages_path).resolve() if packages_path else source_dir / "packages.json"
@@ -175,17 +178,47 @@ def build_site(source_dir, output_dir, packages_path=None, public_base_url=None)
         config = json.loads((source_dir / "site_config.json").read_text(encoding="utf-8"))
         public_base_url = config["public_base_url"]
     public_base_url = normalize_public_base_url(public_base_url)
-    total, extracted_at = read_catalog(packages_path)
+    if local_repository is not None and not re.fullmatch(r"[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+", local_repository):
+        raise ValueError("local_repository must be owner/name")
+    total, extracted_at = read_catalog(packages_path, allow_empty=local_repository is not None)
     index_source = (source_dir / "index.html").read_text(encoding="utf-8")
     canonical = re.search(r'<link\b[^>]*\brel="canonical"[^>]*\bhref="([^"]+)"', index_source)
     if canonical is None:
         raise ValueError("expected a source canonical URL")
     source_base_url = normalize_public_base_url(unescape(canonical.group(1)))
-    index = build_index(index_source, public_base_url, total, extracted_at)
+    index = build_index(index_source, public_base_url, total, extracted_at, local_repository=local_repository)
     agent = (source_dir / "agent-access.html").read_text(encoding="utf-8").replace(
         escape(source_base_url, quote=True), escape(public_base_url, quote=True))
     agent = replace_attribute(agent, "link", "rel", "canonical", "href", public_base_url + "agent-access.html")
     guide = (source_dir / "llms.txt").read_text(encoding="utf-8").replace(source_base_url, public_base_url)
+    if local_repository:
+        # Explicit opt-in rendering hooks; the default community site stays unchanged.
+        index = index.replace("const LOCAL_MANIFESTS = false;", "const LOCAL_MANIFESTS = true;", 1)
+        index = index.replace("Search and install Windows Package Manager packages",
+                              "Search independent WinGet manifests")
+        index = index.replace("microsoft/winget-pkgs", local_repository)
+        index = index.replace('<!-- LOCAL_MANIFEST_SETUP -->',
+                              '<section><h2>Install from local manifests</h2>'
+                              '<p>Clone <a href="https://github.com/' + local_repository +
+                              '">' + local_repository + '</a>, enter the checkout, and enable '
+                              'LocalManifestFiles in elevated PowerShell with '
+                              '<code>winget settings --enable LocalManifestFiles</code>. '
+                              'Review the manifest before running the copied command. '
+                              'This is not a registered WinGet source.</p></section>')
+        agent = agent.replace("microsoft/winget-pkgs", local_repository)
+        agent = agent.replace("Catalog data is extracted daily from", "Catalog data is extracted from")
+        agent = agent.replace("After filtering results in either shell, use the exact package ID:",
+                              "Clone the source repository and enable LocalManifestFiles. "
+                              "Use the selected package's installCommand field from packages.json:")
+        agent = agent.replace("winget install -e --id NSSM.NSSM",
+                              "winget install --manifest .\\manifests\\path\\to\\version")
+        guide = guide.replace("microsoft/winget-pkgs", local_repository)
+        guide = guide.replace("extracted daily", "extracted")
+        guide = guide.replace("Use the exact package ID to construct an install command:",
+                              "Clone the source repository, enable LocalManifestFiles, then use the "
+                              "package's installCommand field from the catalog:")
+        guide = guide.replace("winget install -e --id <PACKAGE_ID>",
+                              "winget install --manifest <LOCAL_MANIFEST_DIRECTORY>")
     shared = ["build_site.py", "site_config.json"]
     home_modified = git_modified(source_dir, ["index.html", "search.js", "sitemap.xml", *shared])
     home_modified = max(extracted_at, home_modified) if home_modified else extracted_at

@@ -644,6 +644,7 @@
     <div id="loading" class="loading">Loading packages...</div>
     <div id="error" class="error" style="display: none;"></div>
     <div id="results"></div>
+    <!-- LOCAL_MANIFEST_SETUP -->
   </main>
 
   <footer class="footer">
@@ -681,6 +682,7 @@
     const errorDiv = document.getElementById('error');
     const statsDiv = document.getElementById('stats');
     const lastUpdatedSpan = document.getElementById('last-updated');
+    const LOCAL_MANIFESTS = false;
     const EXAMPLE_SEARCHES = [
       {
         title: 'Dev tools',
@@ -897,7 +899,7 @@
     });
 
     function renderPackage(pkg, query) {
-      const command = `winget install -e --id ${pkg.id}`;
+      const command = LOCAL_MANIFESTS ? (pkg.installCommand || '') : `winget install -e --id ${pkg.id}`;
       const description = pkg.description || pkg.shortDescription || '';
       const shortDescription = pkg.shortDescription || description;
       const tags = Array.isArray(pkg.tags)
@@ -946,6 +948,9 @@
     }
 
     function renderEmptyState() {
+      if (LOCAL_MANIFESTS) {
+        return packages.length ? `<h2>Browse this repository</h2>${packages.slice(0, PAGE_SIZE).map(pkg => renderPackage(pkg, '')).join('')}` : '<p>No package manifests published yet.</p>';
+      }
       return `
         <div class="empty-state">
           <div class="empty-state-header">

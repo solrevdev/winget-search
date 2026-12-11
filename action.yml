@@ -1,0 +1,34 @@
+name: WinGet repository catalogue
+description: Generate a searchable site for an independent WinGet manifest repository.
+inputs:
+  source:
+    description: Manifest directory relative to the checkout
+    default: manifests
+  output:
+    description: Empty output directory relative to the checkout
+    default: public
+  repository:
+    description: Source repository in owner/name form
+    default: ${{ github.repository }}
+  base-url:
+    description: Public site URL including project subpath
+    default: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v7
+      with:
+        python-version: '3.11'
+    - shell: bash
+      env:
+        SOURCE: ${{ inputs.source }}
+        OUTPUT: ${{ inputs.output }}
+        REPOSITORY: ${{ inputs.repository }}
+        BASE: ${{ inputs.base-url }}
+      run: |
+        set -euo pipefail
+        tmp="$(mktemp -d)"
+        trap 'rm -rf "$tmp"' EXIT
+        python -m venv "$tmp/venv"
+        "$tmp/venv/bin/python" -m pip install -r "$GITHUB_ACTION_PATH/requirements.txt"
+        "$tmp/venv/bin/python" "$GITHUB_ACTION_PATH/catalogue_action.py" --checkout "$GITHUB_WORKSPACE" --source "$SOURCE" --output "$OUTPUT" --repository "$REPOSITORY" --base-url "$BASE"
