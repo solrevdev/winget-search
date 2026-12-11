@@ -13,7 +13,7 @@ const catalog = [
   { id: 'D.Tool', name: 'Tool', publisher: 'Acme', tags: ['tools'] },
 ];
 
-function setup(search = '', entries = catalog) {
+function setup(search = '', entries = catalog, local = false) {
   const elements = new Map();
   const events = {};
   const timers = new Map();
@@ -52,7 +52,7 @@ function setup(search = '', entries = catalog) {
     setTimeout(fn) { timers.set(++nextTimer, fn); return nextTimer; },
     clearTimeout(id) { timers.delete(id); },
   });
-  vm.runInContext(script, context);
+  vm.runInContext(local ? script.replace('const LOCAL_MANIFESTS = false;', 'const LOCAL_MANIFESTS = true;') : script, context);
   context.catalog = entries;
   vm.runInContext('packages = catalog; searchEngine = WingetSearch.createEngine(packages); restoreSearchState();', context);
   return {
@@ -200,4 +200,13 @@ test('blur leaves rendered filter buttons in place until their click can run', (
   ui.context.filterBy('publisher', 'Acme');
   ui.flush();
   assert.equal(ui.window.location.search, '?q=Tool&publisher=Acme');
+});
+
+ test('independent catalogue browses actual entries and copies local manifest commands', () => {
+  const entry = { ...catalog[0], installCommand: "winget install --manifest 'local manifest'" };
+  const ui = setup('', [entry], true);
+  assert.match(ui.elements.get('results').innerHTML, /Browse this repository/);
+  assert.match(ui.elements.get('results').innerHTML, /winget install --manifest/);
+  assert.doesNotMatch(ui.elements.get('results').innerHTML, /winget install -e --id/);
+  assert.match(setup('', [], true).elements.get('results').innerHTML, /No package manifests/);
 });

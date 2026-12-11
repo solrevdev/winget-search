@@ -55,6 +55,35 @@ failed, use **Re-run failed jobs** on that run to publish the same upload again.
 If the site is missing or stale, check the Pages source setting and the latest
 **Build and Deploy** run before testing with a hard browser refresh.
 
+## Generate a catalogue for an independent manifest repository
+
+The optional composite action generates the same search interface from the
+calling repository's manifests, without checking out Microsoft's catalogue.
+Check out the manifest repository first, then run the action (pin a verified
+revision of this repository):
+
+```yaml
+- uses: actions/checkout@v7
+  with:
+    persist-credentials: false
+- uses: solrevdev/winget-search@master
+```
+
+The generated site is written to `public/`. Upload it using the standard
+GitHub Pages artifact and deploy steps in your own workflow. Inputs:
+`source` (default `manifests`), `output` (default `public`),
+`repository` (caller owner/name), and `base-url` (caller Pages URL).
+Override the latter for a custom domain. This action requires a Linux runner
+with Bash and configures an isolated Python environment.
+
+The independent catalogue keeps the latest version per package using the same
+selection and search logic as the community site. It adds a local manifest
+installation command to each package record. Users must clone the manifest
+repository, review its contents, and enable LocalManifestFiles in elevated
+PowerShell before running the command from the checkout. This does not register
+a WinGet source. Empty independent repositories are supported; the existing
+community catalogue still rejects empty input.
+
 ## Development
 
 Use Python 3.11 or later, Node.js 22 or later and an isolated Python environment:
